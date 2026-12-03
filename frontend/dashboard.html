@@ -49,6 +49,7 @@
         <div class="section-title-row">
           <div><p class="eyebrow">SEARCH THE LIBRARY</p><h2>Study materials</h2></div>
         </div>
+        <p class="muted-text">If no uploaded materials match, browse free provider resources matched to your course and subject.</p>
         <div class="filter-grid material-filters">
           <label class="input-group search-field"><span>Search subjects or resources</span><input id="resourceSearch" type="search" placeholder="Try “Data Structures” or “question papers”" autocomplete="off" list="resourceSuggestions" /><datalist id="resourceSuggestions"></datalist></label>
           <label class="input-group"><span>University</span><select id="filterUniversity"><option value="">All universities</option></select></label>
@@ -134,6 +135,74 @@
           .find((course) => course.id === $("filterCourse").value);
       }
 
+      function selectedFilterText(id) {
+        const select = $(id);
+        const option = select.options[select.selectedIndex];
+        return option && option.value ? option.textContent.trim() : "";
+      }
+
+      function recommendedMaterials() {
+        const course = selectedCourse();
+        const queryParts = [
+          selectedFilterText("filterSubject"),
+          $("resourceSearch").value.trim(),
+          selectedFilterText("filterBranch"),
+          course ? course.name : "",
+          selectedFilterText("filterTerm"),
+          selectedFilterText("filterUniversity"),
+          $("filterYear").value.trim(),
+          selectedFilterText("filterCategory"),
+          selectedFilterText("filterType")
+        ].filter(Boolean);
+        const query = [...new Set(queryParts)].join(" ") || "college study resources";
+        const encodedQuery = encodeURIComponent(query);
+        const subject = selectedFilterText("filterSubject")
+          || $("resourceSearch").value.trim()
+          || (course ? course.name : "All subjects");
+        const providers = [
+          {
+            id: "swayam",
+            name: "SWAYAM",
+            description: "Browse free courses from Indian institutions; search for the topic above.",
+            url: "https://swayam.gov.in/"
+          },
+          {
+            id: "nptel",
+            name: "NPTEL",
+            description: "Browse IIT and IISc courses; search by the topic above.",
+            url: "https://nptel.ac.in/"
+          },
+          {
+            id: "mit-ocw",
+            name: "MIT OpenCourseWare",
+            description: "Browse free course notes, readings, and lectures.",
+            url: `https://ocw.mit.edu/search/?q=${encodedQuery}`
+          },
+          {
+            id: "khan-academy",
+            name: "Khan Academy",
+            description: "Find free lessons and practice materials.",
+            url: `https://www.khanacademy.org/search?page_search_query=${encodedQuery}`
+          },
+          {
+            id: "openstax",
+            name: "OpenStax",
+            description: "Browse peer-reviewed, openly licensed free textbooks by subject.",
+            url: "https://openstax.org/subjects"
+          }
+        ];
+        return providers.map((provider) => ({
+          id: `recommended-${provider.id}`,
+          title: `${provider.name}: ${query}`,
+          category: "Free online resources",
+          description: provider.description,
+          subject,
+          branch: selectedFilterText("filterBranch"),
+          term_name: selectedFilterText("filterTerm"),
+          external_url: provider.url
+        }));
+      }
+
       async function refreshTerms(selectedTerm = "") {
         const courseId = $("filterCourse").value;
         const branchId = $("filterBranch").value;
@@ -164,6 +233,7 @@
       function renderResourceCard(material, savedIds = new Set()) {
         const card = document.createElement("article");
         card.className = "material-card";
+        const isExternalRecommendation = Boolean(material.external_url);
         const header = document.createElement("div");
         header.className = "material-card-header";
         const icon = document.createElement("span");
@@ -193,15 +263,19 @@
         const actions = document.createElement("div");
         actions.className = "material-actions";
         const open = document.createElement(
-          material.file_type === "pdf" && material.file_name ? "button" : "a"
+          !isExternalRecommendation && material.file_type === "pdf" && material.file_name ? "button" : "a"
         );
         open.className = "small-btn";
-        open.textContent = material.file_type === "pdf" && material.file_name ? "Preview PDF" : "Open resource";
+        open.textContent = isExternalRecommendation
+          ? "Browse provider"
+          : material.file_type === "pdf" && material.file_name ? "Preview PDF" : "Open resource";
         if (open.tagName === "BUTTON") {
           open.type = "button";
           open.addEventListener("click", () => openMaterial(material));
         } else {
-          open.href = `/api/materials/${encodeURIComponent(material.id)}/file`;
+          open.href = isExternalRecommendation
+            ? material.external_url
+            : `/api/materials/${encodeURIComponent(material.id)}/file`;
           open.target = "_blank";
           open.rel = "noopener noreferrer";
         }
@@ -214,20 +288,22 @@
           download.setAttribute("download", material.file_name || "");
           actions.appendChild(download);
         }
-        const bookmark = document.createElement("button");
-        bookmark.className = "small-btn bookmark-btn";
-        bookmark.type = "button";
-        bookmark.textContent = savedIds.has(material.id) ? "Saved" : "Bookmark";
-        bookmark.addEventListener("click", async () => {
-          try {
-            const result = await studyHubAPI.toggleBookmark(material.id);
-            bookmark.textContent = result.saved ? "Saved" : "Bookmark";
-            await loadDashboardSections();
-          } catch (error) {
-            showError(error);
-          }
-        });
-        actions.appendChild(bookmark);
+        if (!isExternalRecommendation) {
+          const bookmark = document.createElement("button");
+          bookmark.className = "small-btn bookmark-btn";
+          bookmark.type = "button";
+          bookmark.textContent = savedIds.has(material.id) ? "Saved" : "Bookmark";
+          bookmark.addEventListener("click", async () => {
+            try {
+              const result = await studyHubAPI.toggleBookmark(material.id);
+              bookmark.textContent = result.saved ? "Saved" : "Bookmark";
+              await loadDashboardSections();
+            } catch (error) {
+              showError(error);
+            }
+          });
+          actions.appendChild(bookmark);
+        }
         card.appendChild(actions);
         return card;
       }
@@ -275,9 +351,9 @@
           q: $("resourceSearch").value.trim()
         };
         const data = await studyHubAPI.getMaterials(filters);
-        currentMaterials = data.materials;
+        currentMaterials = data.materials.length ? data.materials : recommendedMaterials();
         const suggestions = new Set();
-        data.materials.forEach((material) => {
+        currentMaterials.forEach((material) => {
           if (material.subject) suggestions.add(material.subject);
           if (material.title) suggestions.add(material.title);
         });
@@ -291,7 +367,12 @@
         const savedIds = new Set((dashboardData.saved_materials || []).map((item) => item.id));
         const currentType = $("filterType").value;
         setOptions($("filterType"), data.categories.map((name) => ({ id: name, name })), "All available types", currentType);
-        renderMaterialList($("resourceGrid"), currentMaterials, savedIds, "No resources match these filters. Try another subject or search.");
+        renderMaterialList(
+          $("resourceGrid"),
+          currentMaterials,
+          savedIds,
+          "No resources match these filters. Try another subject or search."
+        );
       }
 
       async function loadDashboardSections() {
