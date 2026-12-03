@@ -185,6 +185,18 @@ class ResourceLinkTests(unittest.TestCase):
         )
         self.assertEqual(upload.call_args.kwargs["headers"]["x-api-version"], "7")
 
+    def test_postgres_json_storage_does_not_create_local_data_directory(self):
+        with patch.object(server.persistence, "using_postgres", return_value=True), \
+                patch.object(server.persistence, "load_json_document_file", return_value=None), \
+                patch.object(server.persistence, "read_json_document", return_value=[]), \
+                patch.object(server.persistence, "write_json_document") as write_document, \
+                patch.object(server, "ensure_data_dir") as ensure_data_dir:
+            self.assertEqual(server.read_json("users.json", []), [])
+            server.write_json("users.json", [{"id": "test"}])
+
+        write_document.assert_called_once_with("users.json", [{"id": "test"}])
+        ensure_data_dir.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

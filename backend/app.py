@@ -146,7 +146,6 @@ def ensure_data_dir():
 
 
 def read_json(file_name, default):
-    ensure_data_dir()
     path = os.path.join(DATA_DIR, file_name)
     if persistence.using_postgres():
         try:
@@ -155,6 +154,7 @@ def read_json(file_name, default):
             app.logger.exception("Unable to load initial JSON data from %s", path)
             raise RuntimeError(f"Unable to load initial data file: {file_name}") from exc
         return persistence.read_json_document(file_name, default, initial_value)
+    ensure_data_dir()
     if not os.path.exists(path):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(default, f, indent=2)
@@ -166,10 +166,10 @@ def read_json(file_name, default):
 
 
 def write_json(file_name, data):
-    ensure_data_dir()
     if persistence.using_postgres():
         persistence.write_json_document(file_name, data)
         return
+    ensure_data_dir()
     path = os.path.join(DATA_DIR, file_name)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
