@@ -1,0 +1,9 @@
+Flask==3.1.0
+Flask-CORS==3.0.10
+Flask-Mail==0.10.0
+Werkzeug==3.1.0
+requests==2.32.3
+python-docx==1.1.2
+reportlab==4.2.5
+python-dotenv==1.0.1
+psycopg[binary]==3.2.6

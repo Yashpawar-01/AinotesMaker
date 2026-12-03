@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Study Hub | Study Dashboard</title>
+    <link rel="stylesheet" href="./css/style.css" />
+  </head>
+  <body data-page="dashboard">
+    <div data-nav></div>
+
+    <main class="dashboard-container education-dashboard">
+      <section class="page-header">
+        <div>
+          <p class="eyebrow">YOUR STUDY OVERVIEW</p>
+          <h1 id="pageTitle">Welcome back</h1>
+          <p class="muted-text">Find notes, question papers, and resources for your course.</p>
+        </div>
+        <button id="logoutBtn" class="secondary-btn">Logout</button>
+      </section>
+
+      <section class="info-strip">
+        <div class="info-card"><span class="small-label">My Course</span><h3 id="profileCourse">Choose a course</h3></div>
+        <div class="info-card"><span class="small-label">My Branch</span><h3 id="profileBranch">Choose a branch</h3></div>
+        <div class="info-card"><span class="small-label">My Academic Term</span><h3 id="profileTerm">Choose a year or semester</h3></div>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row"><div><p class="eyebrow">EXPLORE</p><h2>Education categories</h2></div></div>
+        <div id="categoryGrid" class="subject-grid"></div>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row">
+          <div><p class="eyebrow">PERSONALIZE YOUR LIBRARY</p><h2>Choose your study path</h2></div>
+          <button id="saveProfileBtn" class="secondary-btn" type="button">Save as my profile</button>
+        </div>
+        <div class="filter-grid">
+          <label class="input-group"><span>Education category</span><select id="filterCategory"><option value="">All categories</option></select></label>
+          <label class="input-group"><span>Course or degree</span><select id="filterCourse"><option value="">All courses</option></select></label>
+          <label class="input-group"><span>Branch / specialization</span><select id="filterBranch"><option value="">All branches</option></select></label>
+          <label class="input-group"><span>Year / semester</span><select id="filterTerm"><option value="">All academic terms</option></select></label>
+          <label class="input-group"><span>Subject</span><select id="filterSubject"><option value="">All subjects</option></select></label>
+        </div>
+        <p id="profileNotice" class="flash-message hidden" role="status"></p>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row">
+          <div><p class="eyebrow">SEARCH THE LIBRARY</p><h2>Study materials</h2></div>
+        </div>
+        <div class="filter-grid material-filters">
+          <label class="input-group search-field"><span>Search subjects or resources</span><input id="resourceSearch" type="search" placeholder="Try “Data Structures” or “question papers”" autocomplete="off" list="resourceSuggestions" /><datalist id="resourceSuggestions"></datalist></label>
+          <label class="input-group"><span>University</span><select id="filterUniversity"><option value="">All universities</option></select></label>
+          <label class="input-group"><span>Academic year</span><input id="filterYear" type="search" placeholder="e.g. 2025–26" /></label>
+          <label class="input-group"><span>Material type</span><select id="filterType"><option value="">All available types</option></select></label>
+        </div>
+        <div id="resourceGrid" class="resource-grid"></div>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row"><div><p class="eyebrow">YOUR LIBRARY</p><h2>Saved materials</h2></div></div>
+        <div id="savedGrid" class="resource-grid compact-grid"></div>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row"><div><p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p><h2>Recently viewed</h2></div></div>
+        <div id="viewedGrid" class="resource-grid compact-grid"></div>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row"><div><p class="eyebrow">KEEP TRACK</p><h2>Download history</h2></div></div>
+        <div id="downloadGrid" class="resource-grid compact-grid"></div>
+      </section>
+
+      <section class="education-panel">
+        <div class="section-title-row"><div><p class="eyebrow">FRESH FOR YOU</p><h2>Recently added resources</h2></div></div>
+        <div id="recentGrid" class="resource-grid compact-grid"></div>
+      </section>
+
+      <section id="legacySection" class="education-panel">
+        <div class="section-title-row"><div><p class="eyebrow">YOUR LEARNING PATH</p><h2>Subject roadmaps</h2></div></div>
+        <div id="subjectGrid" class="subject-grid"></div>
+      </section>
+    </main>
+
+    <div id="pdfModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="PDF preview">
+      <div class="pdf-modal-content">
+        <div class="section-title-row"><h2 id="pdfTitle">PDF preview</h2><button id="closePdfBtn" class="secondary-btn" type="button">Close</button></div>
+        <iframe id="pdfFrame" title="Study material PDF preview"></iframe>
+      </div>
+    </div>
+
+    <script src="./js/api.js"></script>
+    <script src="./js/layout.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let dashboardData;
+      let catalogData;
+      let currentMaterials = [];
+      let refreshTimer;
+
+      function setOptions(select, items, placeholder, selected = "") {
+        select.replaceChildren(new Option(placeholder, ""));
+        items.forEach((item) => select.add(new Option(item.name, item.id)));
+        if (items.some((item) => item.id === selected)) select.value = selected;
+      }
+
+      function renderCategories() {
+        const grid = $("categoryGrid");
+        grid.replaceChildren();
+        catalogData.categories.forEach((category) => {
+          const card = document.createElement("article");
+          card.className = "subject-card category-card";
+          const title = document.createElement("h3");
+          title.textContent = category.name;
+          const courseSummary = document.createElement("p");
+          courseSummary.textContent = `${category.courses.length} course${category.courses.length === 1 ? "" : "s"} available`;
+          const choose = document.createElement("button");
+          choose.className = "small-btn";
+          choose.type = "button";
+          choose.textContent = "Browse courses";
+          choose.addEventListener("click", () => {
+            $("filterCategory").value = category.id;
+            populateCourses();
+          });
+          card.append(title, courseSummary, choose);
+          grid.appendChild(card);
+        });
+      }
+
+      function selectedCourse() {
+        return catalogData.categories.flatMap((category) => category.courses)
+          .find((course) => course.id === $("filterCourse").value);
+      }
+
+      async function refreshTerms(selectedTerm = "") {
+        const courseId = $("filterCourse").value;
+        const branchId = $("filterBranch").value;
+        const data = courseId ? await studyHubAPI.getAcademicTerms(courseId, branchId) : { terms: [] };
+        setOptions($("filterTerm"), data.terms.map((term) => ({
+          id: term.id,
+          name: [term.academic_year, term.term_name].filter(Boolean).join(" · ")
+        })), "All academic terms", selectedTerm);
+        const subjects = $("filterTerm").value
+          ? await studyHubAPI.getEducationSubjects($("filterTerm").value)
+          : { subjects: [] };
+        setOptions($("filterSubject"), subjects.subjects, "All subjects");
+      }
+
+      function populateCourses(selectedId = "", refresh = true) {
+        const category = catalogData.categories.find((item) => item.id === $("filterCategory").value);
+        const courses = category ? category.courses : catalogData.categories.flatMap((item) => item.courses);
+        setOptions($("filterCourse"), courses, "All courses", selectedId);
+        populateBranches("", refresh);
+      }
+
+      function populateBranches(selectedId = "", refresh = true) {
+        const course = selectedCourse();
+        setOptions($("filterBranch"), course ? course.branches : [], "All branches", selectedId);
+        if (refresh) refreshTerms().then(loadMaterials).catch(showError);
+      }
+
+      function renderResourceCard(material, savedIds = new Set()) {
+        const card = document.createElement("article");
+        card.className = "material-card";
+        const header = document.createElement("div");
+        header.className = "material-card-header";
+        const icon = document.createElement("span");
+        icon.className = "material-type-icon";
+        icon.textContent = material.category === "Video Lectures" ? "▶" : material.category === "Previous Year Question Papers" ? "▤" : "▧";
+        const title = document.createElement("h3");
+        title.textContent = material.title;
+        header.append(icon, title);
+        card.appendChild(header);
+        const category = document.createElement("span");
+        category.className = "resource-pill";
+        category.textContent = material.category;
+        card.appendChild(category);
+        if (material.description) {
+          const description = document.createElement("p");
+          description.className = "material-description";
+          description.textContent = material.description;
+          card.appendChild(description);
+        }
+        const details = document.createElement("p");
+        details.className = "material-meta";
+        details.textContent = [
+          material.subject, material.branch, material.term_name,
+          material.academic_year, material.university
+        ].filter(Boolean).join(" · ");
+        card.appendChild(details);
+        const actions = document.createElement("div");
+        actions.className = "material-actions";
+        const open = document.createElement(
+          material.file_type === "pdf" && material.file_name ? "button" : "a"
+        );
+        open.className = "small-btn";
+        open.textContent = material.file_type === "pdf" && material.file_name ? "Preview PDF" : "Open resource";
+        if (open.tagName === "BUTTON") {
+          open.type = "button";
+          open.addEventListener("click", () => openMaterial(material));
+        } else {
+          open.href = `/api/materials/${encodeURIComponent(material.id)}/file`;
+          open.target = "_blank";
+          open.rel = "noopener noreferrer";
+        }
+        actions.appendChild(open);
+        if (material.file_name) {
+          const download = document.createElement("a");
+          download.className = "small-btn";
+          download.href = `/api/materials/${encodeURIComponent(material.id)}/file?download=1`;
+          download.textContent = "Download";
+          download.setAttribute("download", material.file_name || "");
+          actions.appendChild(download);
+        }
+        const bookmark = document.createElement("button");
+        bookmark.className = "small-btn bookmark-btn";
+        bookmark.type = "button";
+        bookmark.textContent = savedIds.has(material.id) ? "Saved" : "Bookmark";
+        bookmark.addEventListener("click", async () => {
+          try {
+            const result = await studyHubAPI.toggleBookmark(material.id);
+            bookmark.textContent = result.saved ? "Saved" : "Bookmark";
+            await loadDashboardSections();
+          } catch (error) {
+            showError(error);
+          }
+        });
+        actions.appendChild(bookmark);
+        card.appendChild(actions);
+        return card;
+      }
+
+      async function openMaterial(material) {
+        try {
+          const result = await studyHubAPI.getMaterial(material.id);
+          const resource = result.material;
+          if (resource.file_type === "pdf" && resource.file_name) {
+            $("pdfTitle").textContent = resource.title;
+            $("pdfFrame").src = resource.file_url;
+            $("pdfModal").classList.remove("hidden");
+          } else {
+            window.open(resource.file_url, "_blank", "noopener,noreferrer");
+          }
+          await loadDashboardSections();
+        } catch (error) {
+          showError(error);
+        }
+      }
+
+      function renderMaterialList(target, materials, savedIds = new Set(), emptyText = "No resources are available here yet.") {
+        target.replaceChildren();
+        if (!materials.length) {
+          const empty = document.createElement("p");
+          empty.className = "empty-state";
+          empty.textContent = emptyText;
+          target.appendChild(empty);
+          return;
+        }
+        materials.forEach((material) => target.appendChild(renderResourceCard(material, savedIds)));
+      }
+
+      async function loadMaterials() {
+        if (!catalogData) return;
+        const filters = {
+          category_id: $("filterCategory").value,
+          course_id: $("filterCourse").value,
+          branch_id: $("filterBranch").value,
+          term_id: $("filterTerm").value,
+          subject_id: $("filterSubject").value,
+          university_id: $("filterUniversity").value,
+          academic_year: $("filterYear").value.trim(),
+          category: $("filterType").value,
+          q: $("resourceSearch").value.trim()
+        };
+        const data = await studyHubAPI.getMaterials(filters);
+        currentMaterials = data.materials;
+        const suggestions = new Set();
+        data.materials.forEach((material) => {
+          if (material.subject) suggestions.add(material.subject);
+          if (material.title) suggestions.add(material.title);
+        });
+        const suggestionList = $("resourceSuggestions");
+        suggestionList.replaceChildren();
+        [...suggestions].slice(0, 15).forEach((value) => {
+          const option = document.createElement("option");
+          option.value = value;
+          suggestionList.appendChild(option);
+        });
+        const savedIds = new Set((dashboardData.saved_materials || []).map((item) => item.id));
+        const currentType = $("filterType").value;
+        setOptions($("filterType"), data.categories.map((name) => ({ id: name, name })), "All available types", currentType);
+        renderMaterialList($("resourceGrid"), currentMaterials, savedIds, "No resources match these filters. Try another subject or search.");
+      }
+
+      async function loadDashboardSections() {
+        dashboardData = await studyHubAPI.getDashboard();
+        const savedIds = new Set((dashboardData.saved_materials || []).map((item) => item.id));
+        renderMaterialList($("savedGrid"), dashboardData.saved_materials || [], savedIds, "Bookmark resources to keep them here.");
+        renderMaterialList($("viewedGrid"), dashboardData.recently_viewed || [], savedIds, "Materials you open will show up here.");
+        renderMaterialList($("downloadGrid"), dashboardData.download_history || [], savedIds, "Your downloaded resources will show up here.");
+        renderMaterialList($("recentGrid"), dashboardData.recently_added || [], savedIds, "New resources will appear here when they are added.");
+      }
+
+      function renderLegacySubjects(subjects) {
+        const grid = $("subjectGrid");
+        grid.replaceChildren();
+        $("legacySection").classList.toggle("hidden", !subjects.length);
+        subjects.forEach((subject) => {
+          const card = document.createElement("article");
+          card.className = "subject-card";
+          const title = document.createElement("h3");
+          title.textContent = subject.name;
+          const description = document.createElement("p");
+          description.textContent = subject.description || "";
+          const open = document.createElement("a");
+          open.className = "small-btn";
+          open.href = `note.html?id=${encodeURIComponent(subject.id)}`;
+          open.textContent = "Open roadmap";
+          card.append(title, description, open);
+          grid.appendChild(card);
+        });
+      }
+
+      async function saveProfile() {
+        try {
+          await studyHubAPI.updateProfile({
+            course_id: $("filterCourse").value,
+            branch_id: $("filterBranch").value,
+            term_id: $("filterTerm").value
+          });
+          await loadDashboardSections();
+          updateProfileLabels();
+          $("profileNotice").textContent = "Your study profile was saved.";
+          $("profileNotice").classList.remove("hidden", "error");
+          $("profileNotice").classList.add("success");
+        } catch (error) {
+          showError(error);
+        }
+      }
+
+      function updateProfileLabels() {
+        const profile = dashboardData.profile || {};
+        $("profileCourse").textContent = profile.course || "Choose a course";
+        $("profileBranch").textContent = profile.branch || "Choose a branch";
+        $("profileTerm").textContent = [profile.academic_year, profile.term_name].filter(Boolean).join(" · ") || "Choose a year or semester";
+      }
+
+      function showError(error) {
+        console.error(error);
+        alert(error.message || "Unable to load study materials.");
+      }
+
+      async function loadDashboard() {
+        try {
+          [dashboardData, catalogData] = await Promise.all([
+            studyHubAPI.getDashboard(),
+            studyHubAPI.getEducationCatalog()
+          ]);
+          $("pageTitle").textContent = `Hello, ${dashboardData.user.full_name.split(" ")[0]}`;
+          updateProfileLabels();
+          setOptions($("filterCategory"), catalogData.categories, "All categories");
+          setOptions($("filterUniversity"), catalogData.universities, "All universities");
+          renderCategories();
+          const profile = dashboardData.profile || {};
+          if (profile.course_id) {
+            const category = catalogData.categories.find((item) => item.courses.some((course) => course.id === profile.course_id));
+            $("filterCategory").value = category ? category.id : "";
+          }
+          $("filterCategory").addEventListener("change", () => populateCourses());
+          $("filterCourse").addEventListener("change", () => populateBranches());
+          $("filterBranch").addEventListener("change", () => populateBranches($("filterBranch").value));
+          $("filterTerm").addEventListener("change", async () => {
+            const subjects = $("filterTerm").value
+              ? await studyHubAPI.getEducationSubjects($("filterTerm").value)
+              : { subjects: [] };
+            setOptions($("filterSubject"), subjects.subjects, "All subjects");
+            loadMaterials().catch(showError);
+          });
+          $("filterSubject").addEventListener("change", () => loadMaterials().catch(showError));
+          $("filterUniversity").addEventListener("change", () => loadMaterials().catch(showError));
+          $("filterType").addEventListener("change", () => loadMaterials().catch(showError));
+          ["resourceSearch", "filterYear"].forEach((id) => $(id).addEventListener("input", () => {
+            clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(() => loadMaterials().catch(showError), 250);
+          }));
+          $("saveProfileBtn").addEventListener("click", saveProfile);
+          $("closePdfBtn").addEventListener("click", () => {
+            $("pdfFrame").src = "about:blank";
+            $("pdfModal").classList.add("hidden");
+          });
+          $("pdfModal").addEventListener("click", (event) => {
+            if (event.target === $("pdfModal")) $("closePdfBtn").click();
+          });
+          if (profile.course_id) {
+            populateCourses(profile.course_id, false);
+            $("filterBranch").value = profile.branch_id || "";
+            await refreshTerms(profile.term_id || "");
+          } else {
+            populateCourses();
+          }
+          renderLegacySubjects(dashboardData.subjects || []);
+          await Promise.all([loadMaterials(), loadDashboardSections()]);
+          if (dashboardData.user.is_admin) {
+            const adminLink = document.querySelector(".admin-nav");
+            if (adminLink) adminLink.classList.remove("hidden");
+          }
+        } catch (error) {
+          showError(error);
+          if (error.message === "Unauthorized") window.location.href = "index.html";
+        }
+      }
+
+      $("logoutBtn").addEventListener("click", async () => {
+        try { await studyHubAPI.logout(); } catch (error) { console.error(error); }
+        window.location.href = "index.html";
+      });
+
+      loadDashboard();
+      renderNavbar("dashboard");
+    </script>
+  </body>
+</html>

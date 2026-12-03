@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Study Hub | Content Administration</title>
+    <link rel="stylesheet" href="./css/style.css" />
+  </head>
+  <body data-page="admin">
+    <div data-nav></div>
+    <main class="dashboard-container">
+      <section class="page-header">
+        <div><p class="eyebrow">CONTENT MANAGEMENT</p><h1>Education library admin</h1></div>
+        <a class="secondary-btn" href="dashboard.html">Back to dashboard</a>
+      </section>
+      <section class="education-panel">
+        <p class="muted-text">Create and manage the education hierarchy and publish resources. Removing an item archives it without deleting student activity.</p>
+        <div id="adminTabs" class="admin-tabs" role="tablist"></div>
+        <form id="adminForm" class="admin-form"></form>
+        <p id="adminMessage" class="flash-message hidden" role="status"></p>
+        <div id="adminItems" class="admin-item-list"></div>
+      </section>
+    </main>
+    <script src="./js/api.js"></script>
+    <script src="./js/layout.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const entityNames = ["categories", "courses", "branches", "universities", "terms", "subjects", "materials", "students"];
+      const labels = {
+        categories: "Education categories", courses: "Courses / degrees",
+        branches: "Branches", universities: "Universities", terms: "Years / semesters",
+        subjects: "Subjects", materials: "Study materials", students: "Students"
+      };
+      const descriptors = {
+        categories: [{ key: "name", label: "Category name", type: "text", required: true }],
+        courses: [
+          { key: "category_id", label: "Education category", type: "ref", ref: "categories", required: true },
+          { key: "name", label: "Course / degree", type: "text", required: true },
+          { key: "level", label: "Education level", type: "text" },
+          { key: "structure_type", label: "Academic structure", type: "options", values: ["semester", "year", "custom"] }
+        ],
+        branches: [
+          { key: "course_id", label: "Course", type: "ref", ref: "courses", required: true },
+          { key: "name", label: "Branch / specialization", type: "text", required: true }
+        ],
+        universities: [{ key: "name", label: "University / college", type: "text", required: true }],
+        terms: [
+          { key: "course_id", label: "Course", type: "ref", ref: "courses", required: true },
+          { key: "branch_id", label: "Branch (optional)", type: "ref", ref: "branches" },
+          { key: "university_id", label: "University-specific structure (optional)", type: "ref", ref: "universities" },
+          { key: "academic_year", label: "Academic year", type: "text", placeholder: "2025–26" },
+          { key: "term_name", label: "Year / semester name", type: "text", required: true, placeholder: "Second Year · Semester 3" },
+          { key: "term_type", label: "Structure type", type: "options", values: ["semester", "year", "custom"] },
+          { key: "term_number", label: "Term number (optional)", type: "number" }
+        ],
+        subjects: [
+          { key: "term_id", label: "Academic year / semester", type: "ref", ref: "terms", required: true },
+          { key: "name", label: "Subject", type: "text", required: true },
+          { key: "description", label: "Description", type: "textarea" }
+        ],
+        materials: [
+          { key: "subject_id", label: "Subject", type: "ref", ref: "subjects", required: true },
+          { key: "title", label: "Resource title", type: "text", required: true },
+          { key: "category", label: "Material category", type: "options", values: [] , required: true },
+          { key: "description", label: "Description", type: "textarea" },
+          { key: "university_id", label: "University (optional)", type: "ref", ref: "universities" },
+          { key: "tags", label: "Tags (comma separated)", type: "text" },
+          { key: "file_url", label: "Study material link from your browser (optional if uploading a file)", type: "text", placeholder: "Paste a YouTube, Google Drive, or resource link" },
+          { key: "file", label: "Upload PDF, PPT, DOCX, image, or video (max 100 MB locally; 4 MB on Vercel)", type: "file" },
+          { key: "visible", label: "Visible to students", type: "checkbox" }
+        ],
+        students: [
+          { key: "full_name", label: "Student name", type: "text", required: true },
+          { key: "course_id", label: "Course", type: "ref", ref: "courses" },
+          { key: "branch_id", label: "Branch", type: "ref", ref: "branches" },
+          { key: "term_id", label: "Year / semester", type: "ref", ref: "terms" }
+        ]
+      };
+      let activeEntity = "categories";
+      let catalog;
+      let references = {};
+      let editingId = "";
+
+      function showMessage(message, isError = false) {
+        const box = $("adminMessage");
+        box.textContent = message;
+        box.classList.remove("hidden", "success", "error");
+        box.classList.add(isError ? "error" : "success");
+      }
+
+      function entityLabel(entity, item) {
+        if (entity === "terms") return [item.academic_year, item.term_name].filter(Boolean).join(" · ");
+        return item.name || item.title || item.full_name || item.id;
+      }
+
+      function referenceItems(ref) {
+        if (ref === "categories") return catalog.categories;
+        if (ref === "courses") return catalog.categories.flatMap((category) => category.courses);
+        if (ref === "branches") return catalog.categories.flatMap((category) => category.courses.flatMap((course) => course.branches));
+        if (ref === "terms") return references.terms || [];
+        return references[ref] || [];
+      }
+
+      function renderTabs() {
+        const tabs = $("adminTabs");
+        tabs.replaceChildren();
+        entityNames.forEach((entity) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = `secondary-btn ${entity === activeEntity ? "active" : ""}`;
+          button.textContent = labels[entity];
+          button.addEventListener("click", () => {
+            activeEntity = entity;
+            editingId = "";
+            renderTabs();
+            renderForm();
+            loadItems();
+          });
+          tabs.appendChild(button);
+        });
+      }
+
+      function renderForm(item = {}) {
+        const form = $("adminForm");
+        form.replaceChildren();
+        if (activeEntity === "students" && !editingId) {
+          const prompt = document.createElement("p");
+          prompt.className = "muted-text";
+          prompt.textContent = "Choose a student below to update their name and study profile.";
+          form.appendChild(prompt);
+          return;
+        }
+        if (editingId) {
+          const editNotice = document.createElement("p");
+          editNotice.className = "muted-text";
+          editNotice.textContent = "Editing existing item";
+          form.appendChild(editNotice);
+        }
+        descriptors[activeEntity].forEach((descriptor) => {
+          const label = document.createElement("label");
+          label.className = "input-group";
+          const caption = document.createElement("span");
+          caption.textContent = descriptor.label;
+          label.appendChild(caption);
+          let control;
+          if (descriptor.type === "textarea") {
+            control = document.createElement("textarea");
+          } else if (descriptor.type === "ref" || descriptor.type === "options") {
+            control = document.createElement("select");
+            const options = descriptor.type === "ref"
+              ? referenceItems(descriptor.ref).map((value) => ({ id: value.id, name: entityLabel(descriptor.ref, value) }))
+                : (descriptor.key === "category" && activeEntity === "materials"
+                  ? catalog.material_categories
+                  : descriptor.values).map((value) => ({ id: value, name: value }));
+            control.add(new Option(descriptor.type === "ref" && !descriptor.required ? "None selected" : "Choose…", ""));
+            options.forEach((option) => control.add(new Option(option.name, option.id)));
+          } else {
+            control = document.createElement("input");
+            control.type = descriptor.type;
+            if (descriptor.placeholder) control.placeholder = descriptor.placeholder;
+            if (descriptor.type === "file") control.accept = ".pdf,.ppt,.pptx,.doc,.docx,.png,.jpg,.jpeg,.webp,.mp4,.webm";
+            if (descriptor.key === "file_url" && item.file_name) {
+              control.value = "";
+            }
+          }
+          control.name = descriptor.key;
+          if (descriptor.required) control.required = true;
+          if (descriptor.type === "checkbox") {
+            control.checked = item[descriptor.key] === undefined ? true : Boolean(item[descriptor.key]);
+          } else if (
+            descriptor.type !== "file"
+            && !(descriptor.key === "file_url" && item.file_name)
+            && item[descriptor.key] !== undefined
+            && item[descriptor.key] !== null
+          ) {
+            control.value = String(item[descriptor.key]);
+          }
+          label.appendChild(control);
+          if (descriptor.key === "file_url") {
+            const hint = document.createElement("small");
+            hint.className = "muted-text";
+            hint.textContent = "Paste the address-bar URL from your browser. If it has no https:// prefix, it will be added automatically.";
+            label.appendChild(hint);
+          }
+          form.appendChild(label);
+        });
+        const submit = document.createElement("button");
+        submit.className = "primary-btn";
+        submit.type = "submit";
+        submit.textContent = editingId ? "Save changes" : `Add ${activeEntity === "terms" ? "year / semester" : activeEntity.slice(0, -1)}`;
+        form.appendChild(submit);
+        if (editingId) {
+          const cancel = document.createElement("button");
+          cancel.className = "secondary-btn";
+          cancel.type = "button";
+          cancel.textContent = "Cancel edit";
+          cancel.addEventListener("click", () => {
+            editingId = "";
+            renderForm();
+          });
+          form.appendChild(cancel);
+        }
+      }
+
+      async function loadItems() {
+        try {
+          const result = await studyHubAPI.listAdminItems(activeEntity);
+          references[activeEntity] = result.items;
+          if (activeEntity === "terms") references.terms = result.items;
+          renderItems(result.items);
+        } catch (error) {
+          showMessage(error.message || "Unable to load content.", true);
+        }
+      }
+
+      function renderItems(items) {
+        const target = $("adminItems");
+        target.replaceChildren();
+        if (!items.length) {
+          const empty = document.createElement("p");
+          empty.className = "empty-state";
+          empty.textContent = `No ${labels[activeEntity].toLowerCase()} have been added.`;
+          target.appendChild(empty);
+          return;
+        }
+        items.forEach((item) => {
+          const row = document.createElement("article");
+          row.className = "admin-item";
+          const content = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = entityLabel(activeEntity, item);
+          content.appendChild(title);
+          const details = document.createElement("p");
+          details.textContent = [
+            item.email, item.education_stream, item.level, item.structure_type, item.category, item.course, item.branch,
+            item.term_name, item.subject, item.university, item.visible === 0 ? "Hidden" : ""
+          ].filter(Boolean).join(" · ");
+          content.appendChild(details);
+          if (activeEntity === "materials" && item.file_url && !item.file_name) {
+            const sourceLink = document.createElement("a");
+            sourceLink.href = item.file_url;
+            sourceLink.target = "_blank";
+            sourceLink.rel = "noopener noreferrer";
+            sourceLink.textContent = "Open source link";
+            sourceLink.className = "text-link";
+            content.appendChild(sourceLink);
+          }
+          const actions = document.createElement("div");
+          actions.className = "admin-item-actions";
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "small-btn";
+          edit.textContent = "Edit";
+          edit.addEventListener("click", () => {
+            editingId = item.id;
+            renderForm(item);
+            $("adminForm").scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+          actions.append(edit);
+          if (activeEntity !== "students") {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "small-btn";
+            remove.textContent = "Archive";
+            remove.addEventListener("click", async () => {
+              if (!window.confirm(`Archive “${entityLabel(activeEntity, item)}”?`)) return;
+              try {
+                await studyHubAPI.removeAdminItem(activeEntity, item.id);
+                showMessage("Item archived.");
+                await reloadReferences();
+              } catch (error) {
+                showMessage(error.message || "Unable to archive item.", true);
+              }
+            });
+            actions.appendChild(remove);
+          }
+          row.append(content, actions);
+          target.appendChild(row);
+        });
+      }
+
+      async function reloadReferences() {
+        catalog = await studyHubAPI.getEducationCatalog();
+        const entitiesToLoad = ["universities", "terms", "subjects"];
+        for (const entity of entitiesToLoad) {
+          references[entity] = (await studyHubAPI.listAdminItems(entity)).items;
+        }
+        renderForm();
+        await loadItems();
+      }
+
+      $("adminForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        try {
+          if (activeEntity === "materials") {
+            formData.set("visible", form.elements.visible.checked ? "true" : "false");
+            if (editingId) {
+              await studyHubAPI.updateAdminItem(activeEntity, editingId, formData);
+            } else {
+              await studyHubAPI.uploadMaterial(formData);
+            }
+          } else {
+            const values = {};
+            descriptors[activeEntity].forEach((descriptor) => {
+              if (descriptor.type === "file") return;
+              values[descriptor.key] = descriptor.type === "checkbox"
+                ? form.elements[descriptor.key].checked
+                : formData.get(descriptor.key);
+            });
+            if (editingId) {
+              await studyHubAPI.updateAdminItem(activeEntity, editingId, values);
+            } else if (activeEntity === "students") {
+              showMessage("Select a student to edit.", true);
+              return;
+            } else {
+              await studyHubAPI.addAdminItem(activeEntity, values);
+            }
+          }
+          editingId = "";
+          showMessage("Content saved.");
+          await reloadReferences();
+        } catch (error) {
+          showMessage(error.message || "Unable to save content.", true);
+        }
+      });
+
+      async function initAdmin() {
+        try {
+          const { user } = await studyHubAPI.getCurrentUser();
+          if (!user.is_admin) {
+            document.querySelector("main").innerHTML = '<section class="education-panel"><h1>Administrator access required</h1><p class="muted-text">This account is not configured for content administration.</p><a class="primary-btn" href="dashboard.html">Return to dashboard</a></section>';
+            return;
+          }
+          renderNavbar("admin");
+          await reloadReferences();
+          renderTabs();
+        } catch (error) {
+          if (error.message === "Unauthorized") {
+            window.location.href = "index.html";
+          } else {
+            showMessage(error.message || "Unable to initialize the admin dashboard.", true);
+          }
+        }
+      }
+      initAdmin();
+    </script>
+  </body>
+</html>

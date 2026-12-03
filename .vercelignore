@@ -1,0 +1,11 @@
+.env
+.git
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+backend/data/education.db
+backend/data/education.db-*
+backend/data/uploads
+backend/data/*.json
