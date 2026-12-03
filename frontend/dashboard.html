@@ -49,7 +49,7 @@
         <div class="section-title-row">
           <div><p class="eyebrow">SEARCH THE LIBRARY</p><h2>Study materials</h2></div>
         </div>
-        <p class="muted-text">If no uploaded materials match, browse free provider resources matched to your course and subject.</p>
+        <p class="muted-text">Browse free provider resources matched to your selected course and subject alongside any uploaded materials.</p>
         <div class="filter-grid material-filters">
           <label class="input-group search-field"><span>Search subjects or resources</span><input id="resourceSearch" type="search" placeholder="Try “Data Structures” or “question papers”" autocomplete="off" list="resourceSuggestions" /><datalist id="resourceSuggestions"></datalist></label>
           <label class="input-group"><span>University</span><select id="filterUniversity"><option value="">All universities</option></select></label>
@@ -351,7 +351,7 @@
           q: $("resourceSearch").value.trim()
         };
         const data = await studyHubAPI.getMaterials(filters);
-        currentMaterials = data.materials.length ? data.materials : recommendedMaterials();
+        currentMaterials = [...data.materials, ...recommendedMaterials()];
         const suggestions = new Set();
         currentMaterials.forEach((material) => {
           if (material.subject) suggestions.add(material.subject);

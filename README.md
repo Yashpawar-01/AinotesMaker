@@ -21,7 +21,7 @@ The education hierarchy is stored in `backend/data/education.db` (SQLite) and in
 
 Students can browse/search available resources, filter by course, branch, academic term, subject, university, academic year, and material type, save bookmarks, preview PDFs, and review recent activity. Resource categories appear in the filter only when matching resources are available.
 
-When no uploaded materials match the dashboard filters, it offers subject- and course-based resources from free external learning providers including SWAYAM, NPTEL, MIT OpenCourseWare, Khan Academy, and OpenStax. These links open provider pages; learners should search for the topic shown and confirm each result matches their syllabus.
+The dashboard offers subject- and course-based resources from free external learning providers including SWAYAM, NPTEL, MIT OpenCourseWare, Khan Academy, and OpenStax alongside uploaded materials. These links open provider pages; learners should search for the topic shown and confirm each result matches their syllabus.
 
 Uploaded resource files are stored under `backend/data/uploads/`. Supported uploads are PDF, PPT/PPTX, DOC/DOCX, PNG/JPG/JPEG/WEBP, MP4, and WEBM (100 MB maximum). Admins can paste a study-material URL copied from a browser address bar (including YouTube and Google Drive links); an `https://` prefix is added when omitted. External links open in a new tab through the authenticated app and are included in view history.
 
