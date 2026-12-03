@@ -62,15 +62,6 @@ if os.getenv("VERCEL") and not os.getenv("SECRET_KEY"):
 if persistence.using_postgres():
     persistence.initialize_json_documents()
 education.initialize()
-if os.getenv("VERCEL"):
-    for file_name in (
-        "users.json",
-        "subjects.json",
-        "chat_sessions.json",
-        "chat_messages.json",
-        "password_reset_tokens.json",
-    ):
-        read_json(file_name, [])
 
 # Gemini
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -173,6 +164,17 @@ def write_json(file_name, data):
     path = os.path.join(DATA_DIR, file_name)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+
+
+if os.getenv("VERCEL"):
+    for file_name in (
+        "users.json",
+        "subjects.json",
+        "chat_sessions.json",
+        "chat_messages.json",
+        "password_reset_tokens.json",
+    ):
+        read_json(file_name, [])
 
 
 def next_id(prefix):

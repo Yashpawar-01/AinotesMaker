@@ -125,6 +125,8 @@ def initialize():
     )
     timestamp_type = "TIMESTAMP" if persistence.using_postgres() else "TEXT"
     with database() as db:
+        if persistence.using_postgres():
+            persistence.acquire_initialization_lock(db)
         db.executescript(f"""
             CREATE TABLE IF NOT EXISTS education_categories (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1

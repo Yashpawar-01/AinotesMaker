@@ -47,8 +47,16 @@ def postgres_database():
         connection.close()
 
 
+def acquire_initialization_lock(database):
+    database.execute(
+        "SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))",
+        ("ai-study-hub", "schema-initialization"),
+    )
+
+
 def initialize_json_documents():
     with postgres_database() as db:
+        acquire_initialization_lock(db)
         db.execute("""
             CREATE TABLE IF NOT EXISTS app_json_documents (
                 name TEXT PRIMARY KEY,
